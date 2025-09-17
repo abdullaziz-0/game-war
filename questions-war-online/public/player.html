@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>حرب الأسئلة — لاعب</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app card">
+    <h1>واجهة اللاعب</h1>
+    <div id="info">انتظــر حتى ينضم الهوست ويبدأ</div>
+    <div id="questionArea" class="hidden">
+      <div class="question" id="qbox"></div>
+      <input id="answerInput" placeholder="اكتب إجابتك هنا" />
+      <button id="btnSubmit">أرسل الإجابة</button>
+    </div>
+    <div id="timers"></div>
+    <div id="logs"></div>
+    <div class="row">
+      <button id="btnLeave">غادر الجلسة</button>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const sessionId = localStorage.getItem('sessionId');
+    const username = localStorage.getItem('username') || 'Player';
+    if (!sessionId) {
+      document.getElementById('info').innerText = 'لا يوجد جلسة محفوظة. ارجع للشاشة الرئيسية.';
+    } else {
+      socket.emit('join-session', { sessionId, username }, (res) => {
+        if (!res.ok) document.getElementById('info').innerText = 'خطأ بالانضمام';
+        else document.getElementById('info').innerText = 'انضممت للجلسة: ' + sessionId;
+      });
+    }
+
+    socket.on('new-question', (q) => {
+      document.getElementById('qbox').innerText = q.question;
+      document.getElementById('questionArea').classList.remove('hidden');
+    });
+    socket.on('target-timer', (d) => {
+      document.getElementById('timers').innerText = 'Target timer: ' + d.time;
+    });
+    socket.on('answer-timer', (d) => {
+      document.getElementById('timers').innerText = 'Answer timer: ' + d.time;
+    });
+    socket.on('answer-timeout', (d) => {
+      document.getElementById('logs').innerText += '\nتم انتهاء وقت الإجابة';
+      document.getElementById('questionArea').classList.add('hidden');
+    });
+    socket.on('target-timeout', (d) => {
+      document.getElementById('logs').innerText += '\nانتهى وقت اختيار الهدف - تم التجاوز.';
+    });
+
+    document.getElementById('btnSubmit').onclick = () => {
+      const ans = document.getElementById('answerInput').value.trim();
+      socket.emit('player-answer', { sessionId, username, answer: ans });
+      document.getElementById('questionArea').classList.add('hidden');
+    };
+  </script>
+</body>
+</html>

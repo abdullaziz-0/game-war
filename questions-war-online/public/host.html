@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>حرب الأسئلة — Host</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app card">
+    <h1>لوحة الهوست</h1>
+    <div>
+      <label>اسم المستخدم</label><input id="username" placeholder="host name" />
+      <label>كلمة المرور</label><input id="password" type="password" />
+      <div class="row">
+        <button id="btnRegister">سجّل</button>
+        <button id="btnLogin">تسجيل دخول</button>
+      </div>
+    </div>
+
+    <div id="sessionArea" class="hidden">
+      <h2>الجلسة</h2>
+      <div>رمز الجلسة: <span id="sessionCode"></span></div>
+      <button id="btnCreateSession">إنشاء جلسة جديدة</button>
+      <button id="btnRequestQuestion">اسحب سؤال فريد</button>
+      <div id="questionBox" class="question"></div>
+      <div id="logs"></div>
+      <div class="row">
+        <button id="btnStartTargetTimer">ابدأ عداد اختيار الهدف (20s)</button>
+        <button id="btnStartAnswerTimer">ابدأ عداد الإجابة (30s)</button>
+      </div>
+      <div id="meta"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    let token = null;
+    let sessionId = null;
+    const socket = io();
+
+    document.getElementById('btnRegister').onclick = async () => {
+      const u = document.getElementById('username').value;
+      const p = document.getElementById('password').value;
+      const res = await fetch('/api/register', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ username: u, password: p }) }).then(r=>r.json());
+      if (res.token) { token = res.token; alert('تم التسجيل'); document.getElementById('sessionArea').classList.remove('hidden'); }
+      else alert('خطأ: ' + JSON.stringify(res));
+    };
+
+    document.getElementById('btnLogin').onclick = async () => {
+      const u = document.getElementById('username').value;
+      const p = document.getElementById('password').value;
+      const res = await fetch('/api/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ username: u, password: p }) }).then(r=>r.json());
+      if (res.token) { token = res.token; alert('تم تسجيل الدخول'); document.getElementById('sessionArea').classList.remove('hidden'); }
+      else alert('خطأ: ' + JSON.stringify(res));
+    };
+
+    document.getElementById('btnCreateSession').onclick = async () => {
+      const res = await fetch('/api/create-session', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ token }) }).then(r=>r.json());
+      if (res.sessionId) {
+        sessionId = res.sessionId;
+        document.getElementById('sessionCode').textContent = sessionId;
+        localStorage.setItem('hostToken', token);
+        socket.emit('join-session', { sessionId, username: 'HOST' }, (r)=>{});
+      } else alert('خطأ: ' + JSON.stringify(res));
+    };
+
+    document.getElementById('btnRequestQuestion').onclick = async () => {
+      if (!sessionId) return alert('انشئ جلسة اولا');
+      socket.emit('host-request-question', { sessionId, token }, (ret)=> {
+        if (ret.ok) { document.getElementById('logs').innerText += '\nسحب سؤال ناجح'; }
+        else { document.getElementById('logs').innerText += '\nخطأ: ' + (ret.error||''); }
+      });
+    };
+
+    document.getElementById('btnStartTargetTimer').onclick = () => {
+      if (!sessionId) return alert('إنشئ جلسة');
+      socket.emit('start-target-timer', { sessionId, attackerSocketId: null });
+    };
+    document.getElementById('btnStartAnswerTimer').onclick = () => {
+      if (!sessionId) return alert('إنشئ جلسة');
+      socket.emit('start-answer-timer', { sessionId, defenderSocketId: null });
+    };
+
+    socket.on('new-question', (q) => {
+      document.getElementById('questionBox').innerText = q.question;
+    });
+    socket.on('target-timer', (d) => {
+      document.getElementById('logs').innerText = 'Target timer: ' + d.time;
+    });
+    socket.on('answer-timer', (d) => {
+      document.getElementById('logs').innerText = 'Answer timer: ' + d.time;
+    });
+    socket.on('answer-timeout', (d) => {
+      document.getElementById('logs').innerText = 'Answer timeout for: ' + JSON.stringify(d);
+    });
+    socket.on('target-timeout', (d) => {
+      document.getElementById('logs').innerText = 'Target timeout for: ' + JSON.stringify(d);
+    });
+
+    fetch('/api/meta').then(r=>r.json()).then(m=> document.getElementById('meta').innerText = JSON.stringify(m));
+  </script>
+</body>
+</html>
